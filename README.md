@@ -13,9 +13,11 @@ It does not search for the best move. `bestmove` is the move it finds most proba
 | Games | Model | Normalised entropy | Log loss | Calibration error |
 |---|---|---:|---:|---:|
 | 80,341 held-out games (6,537,913 positions) | **CHOMP result model** | **0.7066** | **0.7438** | **0.0023** |
-| 816 games played after all training data (TWIC 1668–1673, 10 October–27 November 2026; 71,237 positions) | **CHOMP result model** | **0.6619** | **0.6908** | — |
+| | DSC-315M alone | 0.7373 | 0.7760 | 0.0060 |
+| 816 games played after all training data (TWIC 1668–1673, 10 October–27 November 2026; 71,237 positions) | **CHOMP result model** | **0.6619** | **0.6908** | **0.0211** |
+| | DSC-315M alone | 0.6953 | 0.7257 | 0.0219 |
 
-The forecast of the game's result (win, draw, loss) at each position before a move. Normalised entropy: the log loss of the actual result divided by the entropy of the results themselves; log loss: the mean of −ln(probability given to the actual result); calibration error: for each of win, draw and loss, the gap between forecast probability and observed frequency in 10 equal-width forecast bins, weighted by the bins' sizes, averaged over the three; lower is better for all three. Positions: in the 80,341 held-out games every position except each game's final one, positions with only one legal move included; in the 816 newer games all 71,548 positions except the 311 with only one legal move.
+The forecast of the game's result (win, draw, loss) at each position before a move. DSC-315M alone: its win/draw/loss head on the same positions, with each player's recorded rating and the game's previous positions. Normalised entropy: the log loss of the actual result divided by the entropy of the results themselves; log loss: the mean of −ln(probability given to the actual result); calibration error: for each of win, draw and loss, the gap between forecast probability and observed frequency in 10 equal-width forecast bins, weighted by the bins' sizes, averaged over the three; lower is better for all three. Positions: in the 80,341 held-out games every position except each game's final one, positions with only one legal move included; in the 816 newer games all 71,548 positions except the 311 with only one legal move.
 
 ### Move prediction
 
