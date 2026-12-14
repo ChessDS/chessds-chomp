@@ -8,7 +8,16 @@ It does not search for the best move. `bestmove` is the move it finds most proba
 
 ## Accuracy
 
-Move prediction, every move of every game, each player's recorded rating. Top-1: how often the most probable move is the move played; top-3: how often the move played is among the three most probable; log loss: the mean of −ln(probability given to the move played), lower is better.
+### Result forecast
+
+| Games | Model | Normalised entropy | Log loss | Calibration error |
+|---|---|---:|---:|---:|
+| 80,341 held-out games (6,537,913 positions) | **CHOMP result model** | **0.7066** | **0.7438** | **0.0023** |
+| 816 games played after all training data (TWIC 1668–1673, 10 October–27 November 2026; 71,237 positions) | **CHOMP result model** | **0.6619** | **0.6908** | — |
+
+The forecast of the game's result (win, draw, loss) at each position before a move. Normalised entropy: the log loss of the actual result divided by the entropy of the results themselves; log loss: the mean of −ln(probability given to the actual result); calibration error: for each of win, draw and loss, the gap between forecast probability and observed frequency in 10 equal-width forecast bins, weighted by the bins' sizes, averaged over the three; lower is better for all three. Positions: in the 80,341 held-out games every position except each game's final one, positions with only one legal move included; in the 816 newer games all 71,548 positions except the 311 with only one legal move.
+
+### Move prediction
 
 | Games | Model | Top-1 | Top-3 | Log loss |
 |---|---|---:|---:|---:|
@@ -19,7 +28,9 @@ Move prediction, every move of every game, each player's recorded rating. Top-1:
 | | Fine-tuned BT4 alone | 66.20% | 91.45% | 0.9401 |
 | | DSC-315M alone | 63.29% | 89.96% | 1.0228 |
 
-Result forecast: on 80,341 held-out games (6,537,913 positions: each game's final position excluded, positions with only one legal move included), normalised entropy 0.7066 and log loss 0.7438 (calibration error 0.0023); on the 816 newer games (71,237 positions: all 71,548 except the 311 with only one legal move), 0.6619 and 0.6908. Normalised entropy is the log loss of the actual result divided by the entropy of the results themselves; lower is better. The lists of the 58,402 and the 816 games are published in the [BT4_FT_ChessDS_Dec_26](https://huggingface.co/ChessDS/BT4_FT_ChessDS_Dec_26) repository (`final_holdout_games.csv` and `newer_games_twic1668_1673.csv`); the list of the 80,341 games is not published.
+Every move of every game, each player's recorded rating. Top-1: how often the most probable move is the move played; top-3: how often the move played is among the three most probable; log loss: the mean of −ln(probability given to the move played), lower is better.
+
+The lists of the 58,402 and the 816 games are published in the [BT4_FT_ChessDS_Dec_26](https://huggingface.co/ChessDS/BT4_FT_ChessDS_Dec_26) repository (`final_holdout_games.csv` and `newer_games_twic1668_1673.csv`); the list of the 80,341 games is not published.
 
 These are the CHOMP models' scores on the inputs training computed. CHOMP rebuilds those inputs itself. Given training's stored Stockfish searches and network outputs, it reproduces all 122 move-model inputs exactly on 22 held-out games, and 119 of the 120 result-model inputs on 20 held-out games played from July 2026 on (the 120th, a rank correlation whose tie order depends on the machine, differs). Run end to end in `exact` mode on 10 held-out games, with its own Stockfish searches and network passes, the engine matched the stored held-out predictions on 835 move-model and 845 result-model positions: every Stockfish search equal to training's, the same most probable move on every position, and largest observed probability differences of 0.00235 for moves and 0.00239 for results. On the same sample in the default `fast` mode, with each position requested without the analysis of the earlier moves (as when a GUI jumps into a game), the first choice matched on 95.9% of positions, and log loss rose by 0.009 for moves and by 0.013 for results.
 
