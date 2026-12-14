@@ -28,11 +28,12 @@ The forecast of the game's result (win, draw, loss) at each position before a mo
 | 58,402 held-out classical games, both players 2400+ (4,764,307 positions) | **CHOMP move model** | **67.78%** | **92.34%** | **0.8869** |
 | | Fine-tuned BT4 alone | 66.26% | 91.49% | 0.9353 |
 | | DSC-315M alone | 64.00% | 90.39% | 0.9992 |
+| | Leela BT4-it332 alone | 58.85% | 86.63% | 1.2740 |
 | 816 games played after all training data (TWIC 1668–1673, 10 October–27 November 2026; 71,548 positions) | **CHOMP move model** | **67.92%** | **92.38%** | **0.8817** |
 | | Fine-tuned BT4 alone | 66.20% | 91.45% | 0.9401 |
 | | DSC-315M alone | 63.29% | 89.96% | 1.0228 |
 
-Every move of every game, each player's recorded rating. Top-1: how often the most probable move is the move played; top-3: how often the move played is among the three most probable; log loss: the mean of −ln(probability given to the move played), lower is better.
+Every move of every game, each player's recorded rating. Top-1: how often the most probable move is the move played; top-3: how often the move played is among the three most probable; log loss: the mean of −ln(probability given to the move played), lower is better. Leela BT4-it332 alone: the network's raw policy (temperature 1, no search), which has no rating input; it was not scored on the 816 newer games.
 
 The lists of the 58,402 and the 816 games are published in the [BT4_FT_ChessDS_Dec_26](https://huggingface.co/ChessDS/BT4_FT_ChessDS_Dec_26) repository (`final_holdout_games.csv` and `newer_games_twic1668_1673.csv`); the list of the 80,341 games is not published.
 
