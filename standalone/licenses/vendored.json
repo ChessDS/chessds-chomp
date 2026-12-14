@@ -1,0 +1,23 @@
+{
+  "note": "Upstream licence texts for bundled distributions whose installed wheel carries none; standalone/build.py copies them only then. sha256 is of the file with LF line endings.",
+  "distributions": {
+    "pyarrow": {
+      "version": "23.0.0",
+      "source": "https://github.com/apache/arrow/tree/apache-arrow-23.0.0",
+      "files": [
+        {
+          "file": "apache-arrow-23.0.0-LICENSE.txt",
+          "installed_as": "LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/apache/arrow/apache-arrow-23.0.0/LICENSE.txt",
+          "sha256": "23fc45dce1769d9ddf4aac4d6cdaf3f7f0d14fcc4d930dd0d4afbefa2ea3322a"
+        },
+        {
+          "file": "apache-arrow-23.0.0-NOTICE.txt",
+          "installed_as": "NOTICE.txt",
+          "url": "https://raw.githubusercontent.com/apache/arrow/apache-arrow-23.0.0/NOTICE.txt",
+          "sha256": "c946470d6b024c77feebdfb686bf92a828402c0ffc27c769bca7d8bef08e1db7"
+        }
+      ]
+    }
+  }
+}

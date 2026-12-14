@@ -1,0 +1,15 @@
+# Build tools (as the chessds-dsc standalone builds of October 2026)
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.9
+# Runtime libraries frozen into the download. torch is installed first: on Linux and Windows the
+# CPU-only wheel from https://download.pytorch.org/whl/cpu; Intel Macs need torch 2.2.2 (the last
+# release with Intel macOS wheels) with NumPy 1.x and safetensors 0.6.2, as for chessds-dsc.
+numpy==2.4.6 ; sys_platform != "darwin" or platform_machine != "x86_64"
+numpy==1.26.4 ; sys_platform == "darwin" and platform_machine == "x86_64"
+safetensors==0.8.0 ; sys_platform != "darwin" or platform_machine != "x86_64"
+safetensors==0.6.2 ; sys_platform == "darwin" and platform_machine == "x86_64"
+lightgbm==4.6.0
+pandas==3.0.0
+pyarrow==23.0.0
+scipy==1.17.0
+chess==1.11.2

@@ -1,0 +1,32 @@
+{
+  "version": "Stockfish 18",
+  "tag": "sf_18",
+  "license": "GPL-3.0",
+  "release": "https://github.com/official-stockfish/Stockfish/releases/tag/sf_18",
+  "source": "https://github.com/official-stockfish/Stockfish/tree/sf_18",
+  "source_archive": "https://github.com/official-stockfish/Stockfish/archive/refs/tags/sf_18.tar.gz",
+  "download_base": "https://github.com/official-stockfish/Stockfish/releases/download/sf_18/",
+  "note": "Official release archives; sha256 values are GitHub's asset digests (read 2026-12-11), and the macos-arm64 one equals the digest ChessDS's training code pins for its Stockfish 18. Each archive holds the binary, Copying.txt (GPL-3.0), AUTHORS and the complete src/. The x86-64 builds are the avx2 variants (CPUs with AVX2: Intel Haswell 2013 or later, AMD Excavator/Zen or later).",
+  "assets": {
+    "macos-arm64": {
+      "name": "stockfish-macos-m1-apple-silicon.tar",
+      "bytes": 115322880,
+      "sha256": "4d77c4aa3ad9bd1ea8111f2ac5a4620fe7ebf998d6893bf828d49ccd579c8cb0"
+    },
+    "macos-x64": {
+      "name": "stockfish-macos-x86-64-avx2.tar",
+      "bytes": 114472960,
+      "sha256": "41d30e0860ad924a6ceb422c3a36eba43bbe5ae87d3310840da50e71c53f35d9"
+    },
+    "linux-x64": {
+      "name": "stockfish-ubuntu-x86-64-avx2.tar",
+      "bytes": 114401280,
+      "sha256": "536c0c2c0cf06450df0bfb5e876ef0d3119950703a8f143627f990c7b5417964"
+    },
+    "windows-x64": {
+      "name": "stockfish-windows-x86-64-avx2.zip",
+      "bytes": 76955020,
+      "sha256": "6f6c272ebd6ea594377715235c8a7326f75940ef4f4f856f45106028fe6ae900"
+    }
+  }
+}
