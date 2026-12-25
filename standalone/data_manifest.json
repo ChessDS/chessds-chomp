@@ -2,6 +2,16 @@
   "schema_version": 2,
   "files": [
     {
+      "path": "models/blitz/move.lgb.gz",
+      "bytes": 626058,
+      "sha256": "ea09029fb735ce3d911ecd9b25458a4716e63230e4ed22aaa623f22fb7ae498b"
+    },
+    {
+      "path": "models/blitz/result.lgb.gz",
+      "bytes": 909038,
+      "sha256": "01a47bf47460ac28460c57241185d0f9a34b39b377ed045df0828c506a7291b2"
+    },
+    {
       "path": "models/r3/config.json",
       "bytes": 4022,
       "sha256": "d7229daff1e1f5277a987059e6eb3cfbb59bd03ba5fd072e5df636ed1f0d92b6"
@@ -82,6 +92,6 @@
       "sha256": "b92eacb8e366aa3891d7b133cfe9e365b1fa1e36d96b3971b5cd37d42d9ade1d"
     }
   ],
-  "file_count": 16,
-  "total_bytes": 3264306206
+  "file_count": 18,
+  "total_bytes": 3265841302
 }

@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "files": [
+    {
+      "path": "models/blitz/move.lgb.gz",
+      "bytes": 626058,
+      "sha256": "ea09029fb735ce3d911ecd9b25458a4716e63230e4ed22aaa623f22fb7ae498b"
+    },
+    {
+      "path": "models/blitz/result.lgb.gz",
+      "bytes": 909038,
+      "sha256": "01a47bf47460ac28460c57241185d0f9a34b39b377ed045df0828c506a7291b2"
+    },
+    {
+      "path": "models/r3/config.json",
+      "bytes": 4022,
+      "sha256": "d7229daff1e1f5277a987059e6eb3cfbb59bd03ba5fd072e5df636ed1f0d92b6"
+    },
+    {
+      "path": "models/r3/model.lgb",
+      "bytes": 28666434,
+      "sha256": "f30e92929a8b438a6e05a7733656018e7f46d2cd8fadd52eed3f81264b4aa4ab"
+    },
+    {
+      "path": "models/release122a/config.json",
+      "bytes": 4456,
+      "sha256": "e85a7f1131620f1a082ccc87222ee6a57996a16b1672dd9916918eef7882aabb"
+    },
+    {
+      "path": "models/release122a/lambdarank.lgb",
+      "bytes": 51183924,
+      "sha256": "aaff5d9024423fc157e1d03494ccda4140bd48bf8238cecdf3db27c481f65ab4"
+    },
+    {
+      "path": "models/release122a/softmax.lgb",
+      "bytes": 42306605,
+      "sha256": "b3e31dc4d2d1b9539e11cfc83f34f885e4281403ee81c7e9bd730b0a9fdc0deb"
+    },
+    {
+      "path": "networks/BT4_FT_ChessDS_Dec_26.safetensors",
+      "bytes": 367886608,
+      "sha256": "576a4e887493b6d916c391b87967e22741a96451deb806522625cca3d21f1c07"
+    },
+    {
+      "path": "networks/bt4it332_torch.safetensors",
+      "bytes": 370572120,
+      "sha256": "b87ab848f1f04738e3846fcb3ff22523de481fa8de68f2db2b5dddacc06475a5"
+    },
+    {
+      "path": "networks/dsc-23m-v1.json",
+      "bytes": 1368,
+      "sha256": "26d70ab23179cc3ec5f46d6511166015287161c7802d0ad686ab67678ac73328"
+    },
+    {
+      "path": "networks/dsc-23m-v1.safetensors",
+      "bytes": 90172120,
+      "sha256": "740d9393d041508b872643b0393569fdbb1662bb8a19e24159d980343d9f3189"
+    },
+    {
+      "path": "networks/v12_policy_fold0.safetensors",
+      "bytes": 11971860,
+      "sha256": "8776429388b6198a5daab2b7dfbb6ced17a2b4d2e362b960b3ec81794eaa62b2"
+    },
+    {
+      "path": "tables/draw_rate_by_ply.json",
+      "bytes": 12329,
+      "sha256": "a3338fbbc1b9d0248fcbc4f4495c355c6a04842de4edb7d65d6a455cbbb0b13a"
+    },
+    {
+      "path": "tables/opening_index/counts.npy",
+      "bytes": 196818560,
+      "sha256": "f1504645c67ede345cbc6b494dc8c664695b3197bae5cf84e1a27043ea4390bc"
+    },
+    {
+      "path": "tables/opening_index/keys.npy",
+      "bytes": 196818560,
+      "sha256": "6c693a732dc0831261b35f200bd4db08c18ae3e3a34d0a7b2d3a28157818a6d8"
+    },
+    {
+      "path": "tables/opening_index/manifest.json",
+      "bytes": 704,
+      "sha256": "9bed1b5aca499cd232fadaef169070f2fc7ad10b741ed237786915ae9f134efe"
+    },
+    {
+      "path": "tables/opening_stats.parquet",
+      "bytes": 1180553,
+      "sha256": "b92eacb8e366aa3891d7b133cfe9e365b1fa1e36d96b3971b5cd37d42d9ade1d"
+    }
+  ],
+  "file_count": 17,
+  "total_bytes": 1359135319
+}

@@ -86,6 +86,7 @@ import chess
 import numpy as np
 import pandas as pd
 
+from . import DEFAULT_GAME_SPEED, GAME_SPEEDS, check_game_speed
 from .networks import DSCOut, Game, LeelaOut, PolicyOut
 
 NAN = float("nan")
@@ -654,10 +655,12 @@ def build_result_inputs(
     tables: ResultTables,
     *,
     boards: Sequence[chess.Board] | None = None,
+    game_speed: str = DEFAULT_GAME_SPEED,
 ) -> pd.DataFrame:
     """R3's 120 inputs for the position after ``game.moves`` (see the module docstring).
 
     ``boards`` may pass ``replay(game)`` when the caller already has it."""
+    check_game_speed(game_speed)
     for name, elo in (("white_elo", white_elo), ("black_elo", black_elo)):
         if elo is None or not np.isfinite(float(elo)) or float(elo) <= 0:
             raise ValueError(f"{name} must be a positive rating, got {elo!r}")
@@ -678,7 +681,8 @@ def build_result_inputs(
     f["ply"] = float(ply)
     max_ply = max(tables.draw_rate) if tables.draw_rate else 0
     f["draw_rate_by_ply"] = tables.draw_rate.get(min(ply, max_ply), NAN)
-    f.update({"tc_bullet": 0.0, "tc_blitz": 0.0, "tc_rapid": 0.0, "tc_classical": 1.0, "is_online": 0.0})
+    f.update({"tc_bullet": 0.0, "is_online": 0.0})
+    f.update({f"tc_{speed}": float(speed == game_speed) for speed in GAME_SPEEDS})
     f["white_elo"], f["black_elo"] = float(white_elo), float(black_elo)
     f["elo_diff"] = float(white_elo) - float(black_elo)
 

@@ -3,7 +3,7 @@
 """One prediction: the Stockfish searches, the four networks, both models' inputs and both
 models, for the position after a game's moves.
 
-``Pipeline(data_dir).predict(start_fen, moves, white_elo, black_elo, mode)`` returns the move
+``Pipeline(data_dir).predict(start_fen, moves, white_elo, black_elo, mode=..., game_speed=...)`` returns the move
 model's probability for every legal move and the result model's forecast. The searches and the
 network outputs of the current game are kept by ply, so following a game move by move costs one
 new position per move (in ``exact`` mode the first call searches every earlier position in order,
@@ -19,8 +19,9 @@ from pathlib import Path
 
 import chess
 
+from . import DEFAULT_GAME_SPEED, check_game_speed
 from .analysis import GameAnalysis
-from .models import MoveModel, ResultModel
+from .models import BlitzCorrections, MoveModel, ResultModel
 from .move_inputs import PositionNets, build_move_inputs, load_opening_index
 from .networks import Game, NetworkSet
 from .result_inputs import ResultNetworks, ResultTables, build_result_inputs
@@ -57,6 +58,7 @@ class Prediction:
     wdl_white: tuple[float, float, float]  # (white win, draw, black win)
     wdl_mover: tuple[float, float, float]  # (win, draw, loss) of the side to move
     seconds: dict[str, float] = field(default_factory=dict)
+    blitz_specialist: bool = False
 
 
 class Pipeline:
@@ -67,11 +69,12 @@ class Pipeline:
         self.nets = NetworkSet(self.data_dir)
         self.move_model = MoveModel.load(self.data_dir / "models" / "release122a")
         self.result_model = ResultModel.load(self.data_dir / "models" / "r3")
+        self._blitz: BlitzCorrections | None = None
         self.book = load_opening_index(self.data_dir / "tables" / "opening_index")
         self.tables = ResultTables.load(self.data_dir / "tables")
         self.stockfish = Stockfish(stockfish_path)
         self.analysis: GameAnalysis | None = None
-        self._net_cache: dict[tuple, object] = {}  # (game key, ply, network, ratings) -> output
+        self._net_cache: dict[tuple, object] = {}  # includes ratings and speed where applicable
 
     def new_game(self) -> None:
         self.analysis = None
@@ -106,10 +109,10 @@ class Pipeline:
         a.analyse()
         return a
 
-    def _net(self, name: str, game: Game, *ratings: float):
-        key = (game.start_fen, game.moves, name, ratings)
+    def _net(self, name: str, game: Game, *args: float | str):
+        key = (game.start_fen, game.moves, name, args)
         if key not in self._net_cache:
-            self._net_cache[key] = getattr(self.nets, name)(game, *ratings)
+            self._net_cache[key] = getattr(self.nets, name)(game, *args)
         return self._net_cache[key]
 
     # -- prediction -----------------------------------------------------------------------------
@@ -121,7 +124,15 @@ class Pipeline:
         black_elo: float,
         *,
         mode: str = "fast",
+        game_speed: str = DEFAULT_GAME_SPEED,
     ) -> Prediction:
+        check_game_speed(game_speed)
+        corrections = None
+        if game_speed == "blitz":
+            folder = self.data_dir / "models" / "blitz"
+            if self._blitz is None and folder.exists():
+                self._blitz = BlitzCorrections.load(folder, self.move_model, self.result_model)
+            corrections = self._blitz
         t = {"start": time.perf_counter()}
         analysis = self._game_analysis(start_fen, list(moves), mode)
         t["stockfish"] = time.perf_counter()
@@ -132,13 +143,14 @@ class Pipeline:
 
         board = game.board()
         has_moves = any(True for _ in board.legal_moves)
-        dsc = self._net("dsc315", game, w, b) if has_moves else None
+        dsc = self._net("dsc315", game, w, b, game_speed) if has_moves else None
         move_nets = {}
         if has_moves:
             move_nets[n] = PositionNets(dsc315=dsc, tuned=self._net("tuned", game, w, b))
         if prev is not None:
             move_nets[n - 1] = PositionNets(
-                dsc315=self._net("dsc315", prev, w, b), tuned=self._net("tuned", prev, w, b)
+                dsc315=self._net("dsc315", prev, w, b, game_speed),
+                tuned=self._net("tuned", prev, w, b),
             )
         result_nets = ResultNetworks(
             dsc=dsc,
@@ -156,10 +168,13 @@ class Pipeline:
         move_probs: dict[str, float] = {}
         if has_moves:
             frame = build_move_inputs(game, searches, move_nets, w, b, self.book)
-            probs = self.move_model.probabilities(frame)
+            probs = self.move_model.probabilities(
+                frame, correction=corrections.move if corrections else None
+            )
             move_probs = dict(sorted(probs.items(), key=lambda kv: -kv[1]))
         result = self.result_model.score(
-            build_result_inputs(game, searches, result_nets, w, b, self.tables)
+            build_result_inputs(game, searches, result_nets, w, b, self.tables, game_speed=game_speed),
+            correction=corrections.result if corrections else None,
         ).iloc[0]
         t["models"] = time.perf_counter()
 
@@ -177,4 +192,4 @@ class Pipeline:
             "networks": t["networks"] - t["stockfish"],
             "models": t["models"] - t["networks"],
         }
-        return Prediction(move_probs, wdl_white, wdl_mover, seconds)
+        return Prediction(move_probs, wdl_white, wdl_mover, seconds, blitz_specialist=corrections is not None)

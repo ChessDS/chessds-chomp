@@ -101,7 +101,29 @@ def parity_script() -> tuple[str, list[dict]]:
         lines += ["ucinewgame", f"setoption name WhiteElo value {white}",
                   f"setoption name BlackElo value {black}", position, "go"]
         cases.append({"name": name, "position": position, "white_elo": white, "black_elo": black})
+    # Keep the search and position identical. Verify the GUI can really change both forecasts
+    # without restarting the engine, including a switch back from the specialized Blitz pair.
+    lines += ["ucinewgame", "setoption name WhiteElo value 2680", "setoption name BlackElo value 2650",
+              "position startpos moves e2e4 c7c5 g1f3 d7d6"]
+    for speed in ("default", "rapid", "blitz", "classical"):
+        if speed != "default":
+            lines.append(f"setoption name GameSpeed value {speed}")
+        lines.append("go")
+        cases.append({"name": f"speed_{speed}"})
     return "\n".join(lines + ["quit", ""]), cases
+
+
+def speed_checks(blocks: list[list[str]]) -> bool:
+    if len(blocks) != len(PARITY_POSITIONS) + 4:
+        return False
+    runs = blocks[-4:]
+    moves = [tuple(s for s in run if MOVE.match(s)) for run in runs]
+    results = [tuple(s for s in run if RESULT.match(s)) for run in runs]
+    return (all(moves) and all(len(r) == 1 for r in results)
+            and len(set(moves)) == len(set(results)) == 3 and runs[0] == runs[3]
+            and [s for run in runs for s in run if s.startswith("info string ChessDS GameSpeed ")]
+            == ["info string ChessDS GameSpeed blitz models specialized"]
+            and "info string ChessDS GameSpeed blitz models specialized" in runs[2])
 
 
 def peak_rss_windows(proc: subprocess.Popen) -> int | None:
@@ -200,7 +222,7 @@ def split_goes(lines: list[str]) -> list[list[str]]:
     blocks, current = [], []
     for line in lines:
         if MULTIPV.match(line) or MOVE.match(line) or PMOVE.match(line) or RESULT.match(line) \
-                or TIME.match(line) \
+                or TIME.match(line) or line.startswith("info string ChessDS GameSpeed ") \
                 or line.startswith("info string ChessDS error"):
             current.append(line)
         elif line.startswith("bestmove"):
@@ -217,7 +239,7 @@ def wdl_sums_1000(lines: list[str]) -> bool:
             and all(sum(round(float(x) * 1000) for x in m.groups()) == 1000 for m in results))
 
 
-def protocol_checks(stdout: list[str]) -> dict:
+def protocol_checks(stdout: list[str], *, lite: bool = False) -> dict:
     lines = [s.strip() for s in stdout if s.strip()]
     unexpected = [s for s in lines if not (
         s in ("uciok", "readyok") or s.startswith(("id name ", "id author ", "bestmove "))
@@ -269,7 +291,9 @@ def protocol_checks(stdout: list[str]) -> dict:
                               and all(m.groups() == ("0.000", "1.000", "0.000") for m in result))
         goes.append(go)
     names = [s[len("id name "):] for s in lines if s.startswith("id name ")]
-    handshake = (lines.count("uciok") == 1 and names == [f"{NAMES['uci']} {ENGINE_VERSION}"] and "readyok" in lines
+    model_name = NAMES["uci"] + (" Lite" if lite else "")
+    handshake = (lines.count("uciok") == 1 and names == [f"{model_name} {ENGINE_VERSION}"] and "readyok" in lines
+                 and "option name GameSpeed type combo default classical var classical var rapid var blitz" in lines
                  and lines.index("uciok") < lines.index("readyok")
                  and sum(1 for s in lines if OPTION.match(s)) >= 5)
     by_name = {g["name"]: g["pass"] for g in goes}
@@ -408,7 +432,11 @@ def verify(a: argparse.Namespace) -> int:
             raise ValueError(f"expected one folder in the archive, found {len(bundles)}")
         bundle = bundles[0]
         meta = json.loads((bundle / "bundle.json").read_text(encoding="utf-8"))
-        exe = bundle / (NAMES["executable"] + (".exe" if platform.system() == "Windows" else ""))
+        lite = meta.get("edition") == "lite"
+        stem = NAMES["executable"] + ("-lite" if lite else "")
+        exe = bundle / (stem + (".exe" if platform.system() == "Windows" else ""))
+        if meta.get("executable") != exe.name or meta.get("engine_version") != ENGINE_VERSION:
+            raise ValueError("executable or version does not match bundle.json")
         result["bundle"] = {"folder": bundle.name, "contract": meta, "executable_exists": exe.is_file()}
         if meta.get("runtime_only"):
             raise ValueError("runtime-only folders are checked with build.py's self-test")
@@ -417,7 +445,7 @@ def verify(a: argparse.Namespace) -> int:
         sessions = {}
         for label in ("cold", "warm"):
             s = run_session([str(exe)], PROTOCOL, cwd, env, a.timeout)
-            s["protocol"] = protocol_checks(s["stdout"])
+            s["protocol"] = protocol_checks(s["stdout"], lite=lite)
             sessions[label] = s
         result["sessions"] = sessions
         ok = all(s["returncode"] == 0 and not s["timed_out"] and s["protocol"]["pass"] for s in sessions.values())
@@ -440,6 +468,7 @@ def verify(a: argparse.Namespace) -> int:
                            for i, (x, y) in enumerate(zip(fb, sb, strict=False)) if x != y]
             moves_compared = sum(1 for block in fb for s in block if MOVE.match(s))
             result["parity"] = {
+                "game_speed": speed_checks(fb),
                 "cases": cases, "frozen_session_s": frozen["session_s"], "source_session_s": source["session_s"],
                 "frozen_peak_rss_bytes": frozen["peak_rss_bytes"], "source_peak_rss_bytes": source["peak_rss_bytes"],
                 "frozen_returncode": frozen["returncode"], "source_returncode": source["returncode"],
@@ -448,7 +477,7 @@ def verify(a: argparse.Namespace) -> int:
                 "wdl_sums_1000": wdl_sums_1000([s.strip() for s in frozen["stdout"]]),
                 "frozen_stdout": frozen["stdout"], "source_stderr_tail": source["stderr_tail"],
                 "pass": (frozen["returncode"] == source["returncode"] == 0 and len(fb) == len(sb) == len(cases)
-                         and not differences and not frozen["timed_out"] and not source["timed_out"]
+                         and speed_checks(fb) and not differences and not frozen["timed_out"] and not source["timed_out"]
                          and wdl_sums_1000([s.strip() for s in frozen["stdout"]])),
             }
             ok = ok and result["parity"]["pass"]

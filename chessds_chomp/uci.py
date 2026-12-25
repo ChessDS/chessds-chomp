@@ -28,6 +28,7 @@ three sum to 1000 (the ``result`` line is rounded the same way). With ``go searc
 allowed moves are shown, with their unrestricted probabilities, and ``bestmove`` is the most
 probable of them. Options: ``WhiteElo`` and
 ``BlackElo`` (default 2700, the ratings the models know best; training saw only 2400+),
+``GameSpeed`` (the game's time control, independent of the search budget),
 ``AnalysisMode`` (``exact``: search the game from its first move in order, as in training;
 ``fast``: only the positions the models read), ``MultiPV`` and ``DataDir``.
 
@@ -49,7 +50,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import __version__
+from . import DEFAULT_GAME_SPEED, GAME_SPEEDS, __version__, check_game_speed, lite_data
 
 ENGINE_NAME = "ChessDS CHOMP"  # Chess Human Outcome and Move Prediction
 AUTHOR = "Albert W. Hamood (ChessDS)"
@@ -167,6 +168,7 @@ class _Search:
     white_elo: float
     black_elo: float
     mode: str
+    game_speed: str
     multipv: int
     hold: bool  # `go infinite` / `go ponder`: bestmove waits for `stop` or `ponderhit`
     allowed: frozenset[str] | None = None  # `go searchmoves`: the moves shown and played
@@ -181,12 +183,15 @@ class UCIEngine:
     ``isready`` are answered at once while a position is being analysed. Searches are answered
     in the order they were started."""
 
-    def __init__(self, data_dir: str | None = None, out=sys.stdout) -> None:
+    def __init__(self, data_dir: str | None = None, out=sys.stdout, *,
+                 game_speed: str = DEFAULT_GAME_SPEED) -> None:
+        check_game_speed(game_speed)
         self.out = out
         self.data_dir = data_dir
         self.white_elo = DEFAULT_ELO
         self.black_elo = DEFAULT_ELO
         self.mode = "fast"
+        self.initial_game_speed = self.game_speed = game_speed
         self.multipv = 5
         self.start_fen = STANDARD_START
         self.moves: list[str] = []
@@ -286,7 +291,7 @@ class UCIEngine:
         t0 = time.perf_counter()
         try:
             result = self.pipeline.predict(
-                s.fen, list(s.moves), s.white_elo, s.black_elo, mode=s.mode
+                s.fen, list(s.moves), s.white_elo, s.black_elo, mode=s.mode, game_speed=s.game_speed
             )
         except Exception as exc:  # noqa: BLE001 - reported, and the engine keeps answering
             # an illegal move, a bad position, or data that would not load
@@ -316,15 +321,21 @@ class UCIEngine:
         ]
         lines += [f"info string ChessDS move {move} probability {p:.4f}" for move, p in shown]
         lines.append(result_line)
+        if s.game_speed == "blitz":
+            models = "specialized" if result.blitz_specialist else "standard"
+            lines.append(f"info string ChessDS GameSpeed blitz models {models}")
         lines.append(f"info string ChessDS time {time.perf_counter() - t0:.2f}s mode {s.mode}")
         return lines, ranked[0][0]
 
     # -- commands -------------------------------------------------------------------------------
     def cmd_uci(self) -> None:
-        self.send(f"id name {ENGINE_NAME} {__version__}")
+        edition = " Lite" if lite_data(self.data_dir or os.getenv("CHESSDS_ENGINE_DATA")) else ""
+        self.send(f"id name {ENGINE_NAME}{edition} {__version__}")
         self.send(f"id author {AUTHOR}")
         self.send(f"option name WhiteElo type spin default {int(DEFAULT_ELO)} min 1 max 4000")
         self.send(f"option name BlackElo type spin default {int(DEFAULT_ELO)} min 1 max 4000")
+        choices = " ".join(f"var {speed}" for speed in GAME_SPEEDS)
+        self.send(f"option name GameSpeed type combo default {self.initial_game_speed} {choices}")
         self.send("option name AnalysisMode type combo default fast var fast var exact")
         self.send(f"option name MultiPV type spin default 5 min 1 max {MAX_MULTIPV}")
         self.send("option name DataDir type string default <default>")
@@ -348,7 +359,12 @@ class UCIEngine:
         except ValueError:
             self.send(f"info string ChessDS ignored option {name} value {value!r}")
             return
-        if key == "analysismode" and value.lower() in ("fast", "exact"):
+        if key == "gamespeed":
+            if value.lower() in GAME_SPEEDS:
+                self.game_speed = value.lower()
+            else:
+                self.send(f"info string ChessDS ignored option {name} value {value!r}")
+        elif key == "analysismode" and value.lower() in ("fast", "exact"):
             self.mode = value.lower()
         elif key == "datadir" and value and value != "<default>" and value != self.data_dir:
             self._reset_pipeline()
@@ -376,6 +392,7 @@ class UCIEngine:
             white_elo=self.white_elo,
             black_elo=self.black_elo,
             mode=self.mode,
+            game_speed=self.game_speed,
             multipv=self.multipv,
             hold="infinite" in tokens or "ponder" in tokens,
             allowed=searchmoves(tokens),
@@ -451,8 +468,10 @@ def main(argv=None) -> None:
         description="ChessDS CHOMP (Chess Human Outcome and Move Prediction), a UCI engine"
     )
     parser.add_argument("--data-dir", help="folder with the networks, models and tables")
+    parser.add_argument("--game-speed", choices=GAME_SPEEDS, default=DEFAULT_GAME_SPEED,
+                        help="initial GameSpeed for GUIs that accept engine arguments")
     args = parser.parse_args(argv)
-    UCIEngine(args.data_dir).loop()
+    UCIEngine(args.data_dir, game_speed=args.game_speed).loop()
 
 
 if __name__ == "__main__":

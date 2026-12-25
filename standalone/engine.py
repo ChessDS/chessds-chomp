@@ -62,6 +62,14 @@ def read_bundle(root: Path) -> dict:
         data = _inside(root, meta.get("data"), "data")
         if not data.is_dir():
             raise BundleError(f"missing folder: {meta.get('data')}")
+        if "edition" in meta:
+            from chessds_chomp import lite_data
+
+            if meta["edition"] != ("lite" if lite_data(data) else "standard"):
+                raise BundleError("wrong network files for this edition")
+            for file in ("move.lgb.gz", "result.lgb.gz"):
+                if not (data / "models" / "blitz" / file).is_file():
+                    raise BundleError(f"missing blitz predictor: {file}")
     return {"meta": meta, "stockfish": stockfish, "data": data}
 
 

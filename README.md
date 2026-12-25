@@ -6,6 +6,8 @@ A UCI chess engine that predicts what a strong human player will do: for the pos
 
 It does not search for the best move. `bestmove` is the move it finds most probable for a human player of the given ratings.
 
+**Version 1.1 adds the option `GameSpeed`:** the game's time control, `classical` (the default; version 1's output), `rapid` or `blitz`. See [Options](#options) and [Rapid and blitz](#rapid-and-blitz).
+
 ## Accuracy
 
 ### Result forecast
@@ -33,18 +35,35 @@ The list of the 58,402 games is published in the [BT4_FT_ChessDS_Dec_26](https:/
 
 These are the CHOMP models' scores on the inputs training computed. CHOMP rebuilds those inputs itself. Given training's stored Stockfish searches and network outputs, it reproduces all 122 move-model inputs exactly on 22 held-out games, and 119 of the 120 result-model inputs on 20 held-out games played from July 2026 on (the 120th, a rank correlation whose tie order depends on the machine, differs). Run end to end in `exact` mode on 10 held-out games, with its own Stockfish searches and network passes, the engine matched the stored held-out predictions on 835 move-model and 845 result-model positions: every Stockfish search equal to training's, the same most probable move on every position, and largest observed probability differences of 0.00235 for moves and 0.00239 for results. On the same sample in the default `fast` mode, with each position requested without the analysis of the earlier moves (as when a GUI jumps into a game), the first choice matched on 95.9% of positions, and log loss rose by 0.009 for moves and by 0.013 for results.
 
+### Rapid and blitz
+
+| Games | Model | Top-1 | Top-3 | Move log loss | Result log loss |
+|---|---|---:|---:|---:|---:|
+| 204 blitz games, November and December 2026 (18,489 positions) | **CHOMP 1.1, `GameSpeed blitz`** | **65.20%** | **91.21%** | **0.9629** | **0.8616** |
+| | CHOMP 1 | 63.52% | 90.05% | 1.0352 | 0.9901 |
+| 557 earlier blitz games (51,822 positions) | **CHOMP 1.1, `GameSpeed blitz`** | **64.86%** | **90.90%** | **0.9711** | **0.8239** |
+| | CHOMP 1 | 63.35% | 90.02% | 1.0330 | 0.9277 |
+| 272 rapid games, November and December 2026 (26,036 positions) | **CHOMP 1.1, `GameSpeed rapid`** | **67.23%** | **92.07%** | **0.8991** | **0.7465** |
+| | CHOMP 1 | 66.88% | 91.93% | 0.9051 | 0.7654 |
+| 677 earlier rapid games (62,334 positions) | **CHOMP 1.1, `GameSpeed rapid`** | **67.04%** | **92.13%** | **0.9069** | **0.8231** |
+| | CHOMP 1 | 66.80% | 92.05% | 0.9144 | 0.8546 |
+
+Over-the-board games from The Week in Chess between players rated 2400 or more, played from July to December 2026, each player's recorded rating, positions with more than one legal move before the game ends. Result log loss: the mean of −ln(probability given to the actual result); lower is better. The scores for each included position are published in the dataset [comparison-scores-2026-12-rapid-blitz](https://huggingface.co/datasets/ChessDS/comparison-scores-2026-12-rapid-blitz).
+
+`rapid` and `blitz` give the DSC-315M network the game's time control. `blitz` also adds trees to both models, 212 to the move model and 333 to the result model, fitted on over-the-board blitz games (3,625 for the move model, 16,119 for the result model). No game in the table was used to fit them; only the earlier blitz games were used to choose them. Trees for rapid were tested on the rapid games in the table and not adopted. A later review of time-control labels and results would exclude 3 and 139 of these games; none is in the table.
+
 ## Download and run
 
 Ready-to-run downloads for Windows x64, Linux x64 and Mac (Apple silicon and Intel) are on [Hugging Face](https://huggingface.co/ChessDS/chessds-chomp): unzip the folder and select `chessds-chomp` in your chess GUI. Each download holds the engine, its runtime, Stockfish 18, the networks and the models (about 3 GB); no Python and no further downloads are needed.
 
-**On a Mac.** The Mac downloads are ad-hoc signed and not notarized, so macOS blocks them until you clear the download quarantine. In Terminal: `cd ~/Downloads/chessds-chomp-1-macos-arm64 && xattr -dr com.apple.quarantine .` (on an Intel Mac the folder is `chessds-chomp-1-macos-x64`). The `README.txt` in the folder says the same.
+**On a Mac.** The Mac downloads are ad-hoc signed and not notarized, so macOS blocks them until you clear the download quarantine. In Terminal: `cd ~/Downloads/chessds-chomp-1.1-macos-arm64 && xattr -dr com.apple.quarantine .` (on an Intel Mac the folder is `chessds-chomp-1.1-macos-x64`). The `README.txt` in the folder says the same.
 
 **Requirements.** Windows 10 or later, Linux (x86-64, glibc 2.35 or later), or macOS: 26 or later on Apple silicon, 14 or later on Intel. The Windows, Linux and Intel Mac downloads need a CPU with AVX2. About 4.5 GB of free memory.
 
 From source (Python 3.10+), with the `data` folder and the Stockfish 18 of a download (`stockfish/stockfish`; on Windows `stockfish\stockfish.exe`):
 
 ```bash
-pip install "git+https://github.com/ChessDS/chessds-chomp.git@v1"
+pip install "git+https://github.com/ChessDS/chessds-chomp.git@v1.1"
 CHESSDS_STOCKFISH=<download folder>/stockfish/stockfish python -m chessds_chomp.uci --data-dir <download folder>/data
 ```
 
@@ -83,9 +102,12 @@ Then choose the engine (*Engine › Choose engine…*) and press Go. Each row sh
 
 | Option | Default | Meaning |
 |---|---|---|
-| `WhiteElo`, `BlackElo` | 2700 | The players' ratings. The models were trained on classical games between players rated 2400 and above. |
+| `WhiteElo`, `BlackElo` | 2700 | The players' ratings. The models were trained on classical games between players rated 2400 and above; the blitz trees, on blitz games. |
+| `GameSpeed` | `classical` | The game's time control: `classical`, `rapid` or `blitz` (see [Rapid and blitz](#rapid-and-blitz)). |
 | `AnalysisMode` | `fast` | `exact`: Stockfish analyses the game from its first move, in order, as in training; the first call on a position deep in a game replays every earlier position (about 1 second each). `fast`: when the engine follows a game move by move it does the same, one new position at a time; when a position arrives without the earlier ones (a new game set up mid-way, or a jump), it analyses only the last six positions the models read, about 3 seconds, with slightly different Stockfish values. |
 | `MultiPV` | 5 | How many moves are reported. |
+
+**Setting the time control.** In a chess program, set `GameSpeed` in the engine's options; from a UCI client, send `setoption name GameSpeed value blitz` (or `rapid`, `classical`) before `go`. The setting stays until changed, also across games. Where a program cannot show engine options, start the engine with `--game-speed rapid` or `--game-speed blitz`. CHOMP does not read the time control from the clock times in `go`. `AnalysisMode` is a separate option and does not set the game's speed.
 
 Give the game's moves (`position startpos moves ...`) whenever you have them: both models read the previous positions. A position given only as a FEN has no history; the engine then uses the values the models had at the start of a game, and its accuracy there has not been measured.
 
@@ -107,6 +129,7 @@ Measured on 12 and 13 December 2026 with `standalone/benchmark.py` (included) on
 - Peak memory is the engine and its Stockfish together: allow about 4.5 GB of free memory. A machine with 4 GB of memory in all will not run it.
 - More than four cores helps little: Stockfish searches on one thread and the networks score one position at a time.
 - `exact` mode analyses every earlier position of the game in order, as in training, and is slower the deeper the position is in the game.
+- Measured with version 1. Version 1.1 runs the same analysis, plus the blitz trees when `GameSpeed` is `blitz`.
 - To measure your own machine: `python standalone/benchmark.py --out result.json -- <command that starts the engine>`.
 
 ## Thanks

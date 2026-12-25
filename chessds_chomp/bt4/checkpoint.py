@@ -61,4 +61,8 @@ def load_network(
     net.load_state_dict(load_file(str(weights_path), device="cpu"), strict=True, assign=True)
     net.to(device)
     net.eval()
+    if next(net.parameters()).dtype == torch.float16:
+        from .packed import lite_leela
+
+        net = lite_leela(net)
     return net, meta

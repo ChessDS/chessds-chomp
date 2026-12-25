@@ -1,6 +1,6 @@
 # NOTICE
 
-**ChessDS CHOMP (Chess Human Outcome and Move Prediction):** human move and game-result prediction for elite classical chess.
+**ChessDS CHOMP (Chess Human Outcome and Move Prediction):** human move and game-result prediction for elite classical, rapid and blitz chess.
 
 Copyright 2026 Albert W. Hamood (ChessDS). Released under GPL-3.0-or-later; the full text is in [LICENSE](LICENSE).
 
@@ -10,7 +10,7 @@ CHOMP is the CHOMP move model and the CHOMP result model (LightGBM tree models) 
 
 GPL-3.0-or-later unless noted.
 
-- The CHOMP code, the two tree models, the v12 policy network, the opening index and opening table (counts derived from game records of The Week in Chess), and the draw-rate table.
+- The CHOMP code, the two tree models and their blitz trees, the v12 policy network, the opening index and opening table (counts derived from game records of The Week in Chess), and the draw-rate table.
 - Within the CHOMP code: `chessds_chomp.dsc` is the DSC inference code, from chessds-dsc 1 (https://github.com/ChessDS/chessds-dsc, GPL-3.0-or-later), included so that CHOMP needs no other ChessDS package; `chessds_chomp.bt4` loads Leela BT4, fine-tuned by ChessDS (below), and builds Leela's input planes for it and for BT4-it332.
 - DSC-315M (`dsc-315m-v1.safetensors`): CC BY 4.0, attribution Albert W. Hamood / ChessDS (https://creativecommons.org/licenses/by/4.0/). It is an original ChessDS network, included here unmodified, and it remains under CC BY 4.0 when taken out of this package. It is also available separately: https://huggingface.co/ChessDS/DSC-315M
 

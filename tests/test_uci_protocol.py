@@ -11,20 +11,37 @@ from chessds_chomp import uci
 PROBS = {"e2e4": 0.41234, "d2d4": 0.302, "g1f3": 0.2, "c2c4": 0.08, "h2h4": 0.00566}
 
 
+def test_rapid_startup_option_and_lite_name(tmp_path):
+    out = io.StringIO()
+    (tmp_path / "networks").mkdir()
+    (tmp_path / "networks/dsc-23m-v1.safetensors").touch()
+    engine = uci.UCIEngine(str(tmp_path), out, game_speed="rapid")
+    engine.cmd_uci()
+    assert f"id name ChessDS CHOMP Lite {uci.__version__}" in out.getvalue()
+    assert "option name GameSpeed type combo default rapid" in out.getvalue()
+    assert engine.game_speed == "rapid"
+    engine.cmd_setoption("setoption name GameSpeed value blitz")
+    assert engine.game_speed == "blitz"
+
+
 class StubPipeline:
     def __init__(self, gate: threading.Event | None = None, wdl=(0.5, 0.3, 0.2)):
         self.gate = gate
         self.wdl = wdl
         self.calls = []
+        self.contexts = []
         self.new_games = 0
 
-    def predict(self, start_fen, moves, white_elo, black_elo, mode="fast"):
+    def predict(self, start_fen, moves, white_elo, black_elo, mode="fast", game_speed=None):
         self.calls.append((start_fen, tuple(moves)))
+        self.contexts.append((game_speed, mode))
         if self.gate is not None:
             assert self.gate.wait(10)
         if moves == ["bad"]:
             raise ValueError("illegal move bad")
-        return SimpleNamespace(move_probs=PROBS, wdl_white=self.wdl, wdl_mover=self.wdl)
+        return SimpleNamespace(
+            move_probs=PROBS, wdl_white=self.wdl, wdl_mover=self.wdl, blitz_specialist=False
+        )
 
     def new_game(self):
         self.new_games += 1
@@ -73,6 +90,45 @@ def test_plain_go_answers_and_quit_waits():
     e, out = engine()
     lines = feed(e, out, ["position startpos", "go", "go", "quit"])
     assert [s for s in lines if s.startswith("bestmove")] == ["bestmove e2e4", "bestmove e2e4"]
+
+
+def test_game_speed_is_independent_of_search_and_remaining_time():
+    e, out = engine()
+    lines = feed(e, out, [
+        "uci",
+        "go wtime 5000 btime 8000",
+        "setoption name GameSpeed value Rapid",
+        "setoption name AnalysisMode value exact",
+        "go",
+        "ucinewgame",
+        "setoption name GameSpeed value bullet",
+        "go",
+        "setoption name gamespeed value blitz",
+        "go movetime 100",
+        "quit",
+    ])
+    assert "option name GameSpeed type combo default classical var classical var rapid var blitz" in lines
+    assert "info string ChessDS ignored option GameSpeed value 'bullet'" in lines
+    assert "info string ChessDS GameSpeed blitz models standard" in lines
+    assert e._pipeline.contexts == [
+        ("classical", "fast"), ("rapid", "exact"), ("rapid", "exact"), ("blitz", "exact")
+    ]
+
+
+def test_queued_search_keeps_its_own_speed():
+    gate = threading.Event()
+    e, out = engine(gate)
+    feed(e, out, [
+        "go",
+        lambda _: bool(e._pipeline.calls),
+        "setoption name GameSpeed value rapid",
+        "go",
+        "setoption name GameSpeed value blitz",
+        lambda _: gate.set() or True,
+        "go",
+        "quit",
+    ])
+    assert e._pipeline.contexts == [("classical", "fast"), ("rapid", "fast"), ("blitz", "fast")]
 
 
 def test_go_infinite_holds_bestmove_until_stop():

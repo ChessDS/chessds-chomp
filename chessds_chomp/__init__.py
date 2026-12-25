@@ -45,4 +45,26 @@ Positions and games
 ``uci.py``: the UCI front end.
 """
 
-__version__ = "1"
+__version__ = "1.1"
+
+# Used by the UCI handshake before importing any model libraries.
+GAME_SPEEDS = ("classical", "rapid", "blitz")
+DEFAULT_GAME_SPEED = "classical"
+
+
+def lite_data(data_dir) -> bool:
+    """Identify a Lite download before importing the neural networks."""
+    from pathlib import Path
+
+    if not data_dir:
+        return False
+    folder = Path(data_dir) / "networks"
+    lite = (folder / "dsc-23m-v1.safetensors").is_file()
+    if lite and (folder / "dsc-315m-v1.safetensors").exists():
+        raise ValueError("mixed CHOMP and CHOMP Lite data. Extract each into its own folder")
+    return lite
+
+
+def check_game_speed(value: str) -> None:
+    if value not in GAME_SPEEDS:
+        raise ValueError(f"game_speed must be one of {GAME_SPEEDS}, got {value!r}")

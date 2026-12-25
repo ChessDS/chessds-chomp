@@ -188,5 +188,10 @@ def test_source_snapshot_can_run_its_benchmark_and_build(build, tmp_path):
 def test_generated_readme(build, tag, needs):
     text = build.readme("1", "chessds-chomp", tag, 3.3e9)
     assert "isready loads" not in text
-    assert "The first\nanalysis waits while the networks load in the background;" in text
-    assert f"analysis mode are engine options in your GUI.\n{needs}\n\nCode:" in text
+    assert "The first\nanalysis waits while the networks load in the background" in text
+    assert "set GameSpeed to the game's time control: classical (the default),\n   rapid or blitz" in text
+    assert "--game-speed rapid or --game-speed blitz" in text
+    assert f"Ratings and the\nanalysis mode are engine options in your GUI.\n{needs}\n\nCode:" in text
+    lite = build.readme("1.1", "chessds-chomp-lite", tag, 1.36e9, lite=True)
+    assert "CHOMP Lite 1.1" in lite and "DSC-23M" in lite and "DSC-315M" not in lite
+    assert "--game-speed rapid" in lite

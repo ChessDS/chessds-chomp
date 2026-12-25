@@ -13,7 +13,7 @@ to freeze (CPU PyTorch on Linux/Windows; on macOS, LightGBM needs Homebrew's lib
     python standalone/build.py --runtime-only --stockfish-archive /abs/<asset> --output /new/out
 
 It never downloads anything and never overwrites existing output. The data folder must match
-standalone/data_manifest.json exactly, and the Stockfish archive must be the pinned official
+standalone/data_manifest.json (data_manifest_lite.json with --lite) exactly, and the Stockfish archive must be the pinned official
 sf_18 asset for this platform (standalone/stockfish_assets.json). ``--runtime-only`` freezes and
 bundles everything except data, and runs the frozen ``--self-test`` (a proof of the imports);
 it makes no archive. The full build writes ``<name>-<version>-<platform>.zip`` (``.tar.gz`` on
@@ -228,13 +228,14 @@ PUBLIC_MANIFEST_KEYS = {"schema_version", "files", "file_count", "total_bytes"}
 PUBLIC_FILE_KEYS = {"path", "bytes", "sha256"}
 
 
-def validate_data(data_dir: Path) -> dict:
+def validate_data(data_dir: Path, *, lite: bool = False) -> dict:
     """The data folder must equal the pinned manifest: same files, sizes and SHA-256.
 
     The manifest ships in source/, so it must hold only public fields (storage keys and source
     folders live in a private record, docs/dsc_release/release_2026_12/ENGINE_DATA_SOURCES.json).
     """
-    manifest = json.loads(DATA_MANIFEST.read_text())
+    pin = STANDALONE / "data_manifest_lite.json" if lite else DATA_MANIFEST
+    manifest = json.loads(pin.read_text())
     if set(manifest) - PUBLIC_MANIFEST_KEYS or any(set(f) - PUBLIC_FILE_KEYS for f in manifest["files"]):
         raise BuildError("data_manifest.json must hold only path, bytes and sha256 per file")
     expected = {f["path"]: f for f in manifest["files"]}
@@ -251,7 +252,7 @@ def validate_data(data_dir: Path) -> dict:
             raise BuildError(f"data files must not be symlinks: {rel}")
         if path.stat().st_size != expected[rel]["bytes"] or sha256(path) != expected[rel]["sha256"]:
             raise BuildError(f"data file does not match the manifest: {rel}")
-    return {"manifest_sha256": sha256(DATA_MANIFEST), "files": len(actual),
+    return {"manifest_sha256": sha256(pin), "files": len(actual),
             "bytes": manifest["total_bytes"]}
 
 
@@ -623,7 +624,10 @@ def collect_licenses(bundle: Path, probe: dict, python_license: Path | None, ope
             encoding="utf-8")
     elif openmp:
         v = openmp["version"]
-        copy_file(LIBOMP_LICENSE, licenses / "libomp" / "LICENSE.TXT")
+        license_path = Path(openmp["libomp_source"]).resolve().parents[1] / "LICENSE.TXT"
+        if not license_path.is_file() and v == "21.1.8":
+            license_path = LIBOMP_LICENSE
+        copy_file(license_path, licenses / "libomp" / "LICENSE.TXT")
         (licenses / "libomp" / "SOURCE.txt").write_text(
             f"LLVM OpenMP runtime (libomp) {v} from Homebrew, used by PyTorch and LightGBM.\n"
             f"File: {openmp['libomp_in_bundle']} (SHA-256 {openmp['libomp_sha256']}).\n"
@@ -656,9 +660,11 @@ REQUIREMENTS = {
 }
 
 
-def readme(version: str, executable: str, tag: str, data_bytes: int | None) -> str:
+def readme(version: str, executable: str, tag: str, data_bytes: int | None, *, lite: bool = False) -> str:
     size = f"about {data_bytes / 1e9:.1f} GB of networks, models and tables" if data_bytes else "data"
-    text = f"""ChessDS CHOMP {version} (Chess Human Outcome and Move Prediction) — ready-to-run UCI chess engine
+    dsc = "DSC-23M" if lite else "DSC-315M"
+    edition = " Lite" if lite else ""
+    text = f"""ChessDS CHOMP{edition} {version} (Chess Human Outcome and Move Prediction) — ready-to-run UCI chess engine
 
 Python, Stockfish 18 and {size} are included. You do not need to install
 anything or download more files.
@@ -666,7 +672,10 @@ anything or download more files.
 1. Extract the archive into a folder on your computer.
 2. Keep the whole folder together, including _internal, data and stockfish.
 3. In your chess GUI, choose Add engine (or Manage engines), then select {executable}.
-4. Start the engine. It reports the most probable human moves and the game-result forecast for
+4. In the engine's settings, set GameSpeed to the game's time control: classical (the default),
+   rapid or blitz. The setting stays until you change it. If your GUI does not show engine
+   options, add --game-speed rapid or --game-speed blitz to the engine's arguments.
+5. Start the engine. It reports the most probable human moves and the game-result forecast for
    the given ratings; it plays the move it finds most probable, it does not search for the best.
 
 This build runs on {tag}. It uses your CPU and works without an internet connection. The first
@@ -675,7 +684,7 @@ analysis mode are engine options in your GUI.
 {REQUIREMENTS[tag]}
 
 Code: GPL-3.0-or-later (LICENSE). NOTICE.md lists every bundled component and its licence:
-DSC-315M weights CC BY 4.0 (LICENSE-weights-DSC-315M); Leela BT4, fine-tuned by ChessDS
+{dsc} weights CC BY 4.0 (LICENSE-weights-{dsc}); Leela BT4, fine-tuned by ChessDS
 (BT4_FT_ChessDS_Dec_26), GPL-3.0-or-later; Leela BT4-it332 GPL-3.0; Stockfish 18 GPL-3.0
 (stockfish/Copying.txt; its source is in stockfish/src).
 Editable source is in source/; third-party notices and versions are in third_party_licenses/.
@@ -753,7 +762,7 @@ def build(args: argparse.Namespace) -> Path:
     probe = probe_environment()
     validate_probe(probe, system)
     libomp = homebrew_libomp(probe, args.libomp) if system == "Darwin" and tag != "macos-x64" else None
-    data_record = validate_data(data_dir) if data_dir else None
+    data_record = validate_data(data_dir, lite=args.lite) if data_dir else None
     identity = runtime_identity(probe, tag)
     runtime = validate_runtime(Path(args.runtime_dir).resolve(), identity) if args.runtime_dir else None
     output.mkdir(parents=True, exist_ok=False)
@@ -762,9 +771,13 @@ def build(args: argparse.Namespace) -> Path:
     openmp = json.loads((runtime.parent / "runtime_receipt.json").read_text()).get("openmp")
     version = probe["engine_version"]
     suffix = "-runtime-only" if args.runtime_only else ""
-    bundle = output / f"{NAMES['executable']}-{version}-{tag}{suffix}"
+    edition = "lite" if args.lite else "standard"
+    stem = NAMES["executable"] + ("-lite" if args.lite else "")
+    bundle = output / f"{stem}-{version}-{tag}{suffix}"
     runtime_copy = copy_runtime(runtime, bundle)
     executable = bundle / (NAMES["executable"] + (".exe" if system == "Windows" else ""))
+    if args.lite:
+        executable = executable.rename(bundle / (stem + executable.suffix))
     stockfish = unpack_stockfish(stockfish_archive, tag, bundle / "stockfish")
     placements = {}
     if data_dir:
@@ -773,7 +786,8 @@ def build(args: argparse.Namespace) -> Path:
                 rel = path.relative_to(data_dir)
                 placements[rel.as_posix()] = place_data_file(path, bundle / "data" / rel)
     contract = {
-        "schema_version": SCHEMA_VERSION, "name": NAMES["uci"], "executable": executable.name,
+        "schema_version": SCHEMA_VERSION, "name": NAMES["uci"] + (" Lite" if args.lite else ""),
+        "edition": edition, "executable": executable.name,
         "engine_version": version, "platform": tag, "runtime_only": bool(args.runtime_only),
         "data": None if args.runtime_only else "data",
         "data_manifest_sha256": data_record["manifest_sha256"] if data_record else None,
@@ -783,11 +797,12 @@ def build(args: argparse.Namespace) -> Path:
     copy_file(PACKAGE_ROOT / "LICENSE", bundle / "LICENSE")
     copy_file(PACKAGE_ROOT / "NOTICE.md", bundle / "NOTICE.md")
     if weights_license:
-        copy_file(weights_license, bundle / "LICENSE-weights-DSC-315M")
+        copy_file(weights_license, bundle / ("LICENSE-weights-DSC-23M" if args.lite else "LICENSE-weights-DSC-315M"))
     source_snapshot(bundle, probe)
     collect_licenses(bundle, probe, python_license, openmp, stockfish)
     with (bundle / "README.txt").open("x", encoding="utf-8") as stream:
-        stream.write(readme(version, executable.name, tag, data_record["bytes"] if data_record else None))
+        stream.write(readme(version, executable.name, tag, data_record["bytes"] if data_record else None,
+                            lite=args.lite))
     self_test = run_self_test(executable)
     files = inventory(bundle, allow_symlinks=system != "Windows")
     archived = None
@@ -819,7 +834,8 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data-dir", help="the pinned data folder (networks/, models/, tables/)")
     p.add_argument("--stockfish-archive", required=True, help="the pinned official sf_18 asset")
-    p.add_argument("--dsc-weights-license", help="CC BY 4.0 text for the DSC-315M weights")
+    p.add_argument("--dsc-weights-license", help="CC BY 4.0 text for the DSC weights")
+    p.add_argument("--lite", action="store_true", help="build CHOMP Lite with DSC-23M and packed Leela weights")
     p.add_argument("--output", required=True, help="new output directory (must not exist)")
     p.add_argument("--runtime-dir", help="existing runtime cache (runtime/ of an earlier output)")
     p.add_argument("--runtime-only", action="store_true", help="no data, no archive: prove the runtime")

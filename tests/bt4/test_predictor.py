@@ -70,6 +70,23 @@ def test_logits_match_training_side_scores(panel, weights_path):
     r = torch.from_numpy(rating_features(panel["elo"][:, 0], panel["elo"][:, 1]))
     with torch.inference_mode():
         logits = model.net(x, r).numpy()
+    if model.metadata.get("experiment") == "CHOMP-lite FP16":
+        # The stored training scores used unrounded weights. Test the packed implementation
+        # independently against the entire FP16 file expanded to FP32, as in the Lite study.
+        from chessds_chomp.bt4.network import HumanPolicyNet
+        from safetensors.torch import load_file
+
+        with torch.device("meta"):
+            reference = HumanPolicyNet()
+        reference.load_state_dict(load_file(str(weights_path)), strict=True, assign=True)
+        reference.float().eval()
+        with torch.inference_mode():
+            expected = reference(x, r).numpy()
+        np.testing.assert_allclose(logits, expected, rtol=1e-5, atol=1e-4)
+        agree = [np.argmax(logits[i, indices]) == np.argmax(panel["logits"][i])
+                 for i, indices in enumerate(panel["index"])]
+        assert np.mean(agree) >= 0.99
+        return
     for i in range(len(panel["positions"])):
         ours = logits[i, panel["index"][i]]
         theirs = panel["logits"][i]

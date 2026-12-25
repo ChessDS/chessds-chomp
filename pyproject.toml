@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chessds-chomp"
 dynamic = ["version"]
-description = "ChessDS CHOMP (Chess Human Outcome and Move Prediction): human move and game-result prediction for elite classical chess, as a UCI engine"
+description = "ChessDS CHOMP predicts human moves and game results in classical, rapid and blitz chess through UCI"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"

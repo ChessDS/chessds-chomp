@@ -24,8 +24,10 @@ Result model (R3), :class:`ResultModel` and :func:`score_result`
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +43,50 @@ def _sha256(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 22), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class BlitzCorrections:
+    """The two optional OTB blitz boosters. Both depend on the original model scores."""
+
+    move: Any
+    result: Any
+
+    @classmethod
+    def load(cls, directory: Path, move: MoveModel, result: ResultModel) -> BlitzCorrections:
+        import lightgbm as lgb
+
+        # R3 pins its base digest on load. Pin the two move stages through the
+        # exact release configuration against which the extra trees were fitted.
+        if _sha256(directory.parent / "release122a/config.json") != (
+            "e85a7f1131620f1a082ccc87222ee6a57996a16b1672dd9916918eef7882aabb"
+        ):
+            raise ValueError("blitz trees require the original release122a boosters")
+
+        def booster(file, digest, features, classes, rounds):
+            path = directory / file
+            packed = path.read_bytes()
+            if hashlib.sha256(packed).hexdigest() != digest:
+                raise ValueError(f"unexpected blitz weights in {path}")
+            model = lgb.Booster(model_str=gzip.decompress(packed).decode("utf-8"))
+            if (
+                model.feature_name() != features
+                or model.num_model_per_iteration() != classes
+                or model.num_trees() != rounds * classes
+            ):
+                raise ValueError(f"incompatible blitz booster in {path}")
+            return model
+
+        return cls(
+            booster(
+                "move.lgb.gz", "ea09029fb735ce3d911ecd9b25458a4716e63230e4ed22aaa623f22fb7ae498b",
+                move.features, 1, 212,
+            ),
+            booster(
+                "result.lgb.gz", "01a47bf47460ac28460c57241185d0f9a34b39b377ed045df0828c506a7291b2",
+                result.features, 3, 111,
+            ),
+        )
 
 
 class MoveModel:
@@ -86,10 +132,13 @@ class MoveModel:
         s2 = self.stage2.predict(x, raw_score=True, num_threads=self.threads)
         return np.asarray(s1, dtype=np.float64) + np.asarray(s2, dtype=np.float64)
 
-    def probabilities(self, inputs: pd.DataFrame) -> pd.Series:
+    def probabilities(self, inputs: pd.DataFrame, *, correction=None) -> pd.Series:
         """Each legal move's probability: the softmax of the scores over the position's moves
         (``inputs`` holds one position, as ``move_inputs.build_move_inputs`` returns it)."""
         z = self.scores(inputs)
+        if correction is not None:
+            x = inputs[self.features].to_numpy(dtype=np.float32)
+            z = z + correction.predict(x, raw_score=True, num_threads=self.threads)
         e = np.exp(z - z.max())
         return pd.Series(e / e.sum(), index=inputs.index, name="probability")
 
@@ -161,14 +210,20 @@ class ResultModel:
             raise ValueError(f"{path} is not R3's model.lgb")
         return cls(lgb.Booster(model_file=str(path)), threads=threads)
 
-    def raw(self, frame: pd.DataFrame) -> np.ndarray:
+    def raw(self, frame: pd.DataFrame, *, correction=None) -> np.ndarray:
         """The booster's probabilities, one row per input row, columns [black, draw, white]."""
         x = frame[self.features].to_numpy(dtype=np.float32)
+        if correction is not None:
+            # LightGBM serializes only the new trees, omitting training's init_score.
+            z = self.booster.predict(x, raw_score=True, num_threads=self.threads)
+            z = z + correction.predict(x, raw_score=True, num_threads=self.threads)
+            e = np.exp(z - z.max(axis=1, keepdims=True))
+            return e / e.sum(axis=1, keepdims=True)
         return np.asarray(self.booster.predict(x, num_threads=self.threads), dtype=np.float64)
 
-    def score(self, frame: pd.DataFrame) -> pd.DataFrame:
+    def score(self, frame: pd.DataFrame, *, correction=None) -> pd.DataFrame:
         """``raw_p_*`` (the booster) and ``p_*`` (after the material rule), per input row."""
-        raw = self.raw(frame)
+        raw = self.raw(frame, correction=correction)
         ruled = material_rule(raw, frame)
         out = {}
         for i, k in enumerate(RESULT_CLASSES):

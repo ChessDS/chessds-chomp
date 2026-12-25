@@ -51,12 +51,13 @@ def download(url: str, target: Path, size: int, digest: str, label: str) -> None
     print(f"verified {label} ({size:,} bytes)", flush=True)
 
 
-def fetch_data(dest: Path) -> None:
-    manifest = json.loads((STANDALONE / "data_manifest.json").read_text())
+def fetch_data(dest: Path, *, lite: bool = False) -> None:
+    pin = "data_manifest_lite.json" if lite else "data_manifest.json"
+    manifest = json.loads((STANDALONE / pin).read_text())
     urls = json.loads(os.environ.pop("ENGINE_DATA_URLS", "{}"))
     files = {f["path"]: f for f in manifest["files"]}
     if set(urls) != set(files):
-        raise ValueError("the URL secret must name exactly the files of data_manifest.json")
+        raise ValueError(f"the URL secret must name exactly the files of {pin}")
     dest.mkdir(parents=True, exist_ok=False)
     for rel, record in files.items():
         path = PurePosixPath(rel)
@@ -78,12 +79,13 @@ def main() -> None:
     sub = p.add_subparsers(dest="what", required=True)
     d = sub.add_parser("data")
     d.add_argument("--dest", type=Path, required=True)
+    d.add_argument("--lite", action="store_true")
     s = sub.add_parser("stockfish")
     s.add_argument("--platform", required=True, choices=("macos-arm64", "macos-x64", "linux-x64", "windows-x64"))
     s.add_argument("--dest", type=Path, required=True)
     a = p.parse_args()
     if a.what == "data":
-        fetch_data(a.dest)
+        fetch_data(a.dest, lite=a.lite)
     else:
         fetch_stockfish(a.platform, a.dest)
 

@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The four networks the two models read, one call per position.
 
+Lite keeps the same inputs and uses DSC-23M with history in the DSC-315M slot. It stores
+the two Leela networks in FP16 and expands one linear layer at a time to FP32 for inference.
+
 Every method takes the game up to the position (``start_fen`` and the UCI moves played) so that
 history-reading networks see the same previous positions as in training, and returns the raw
 network outputs; rounding and derived inputs are the input builders' job. Probabilities are
@@ -62,6 +65,8 @@ from typing import Any
 import chess
 import numpy as np
 
+from . import DEFAULT_GAME_SPEED, check_game_speed, lite_data
+
 STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 NAN = float("nan")
 
@@ -85,9 +90,16 @@ SHA256 = {
 }
 PARAMETERS = {"dsc315": 314_624_966, "tuned": 183_911_296, "stock_leela": 185_254_052}
 DSC_MODEL_ID = "dsc-315m-v1"
+LITE_DSC_MODEL_ID = "dsc-23m-v1"
+LITE_SHA256 = {
+    "dsc315": "740d9393d041508b872643b0393569fdbb1662bb8a19e24159d980343d9f3189",
+    "tuned": "576a4e887493b6d916c391b87967e22741a96451deb806522625cca3d21f1c07",
+    "stock_leela": "b87ab848f1f04738e3846fcb3ff22523de481fa8de68f2db2b5dddacc06475a5",
+    "v12_policy": SHA256["v12_policy"],
+}
 TUNED_MODEL_ID = "BT4_FT_ChessDS_Dec_26"
 # The DSC conditioning the release tables were scored with.
-DSC_TIME_CONTROL, DSC_RATING_SYSTEM, DSC_VENUE = "classical", "fide", "otb"
+DSC_TIME_CONTROL, DSC_RATING_SYSTEM, DSC_VENUE = DEFAULT_GAME_SPEED, "fide", "otb"
 # md5 of training's policy_best.pt for v12 fold 0, the file ChessDS's site serves
 V12_SOURCE_MD5 = "9d0ba84b372486d6def2206499da583e"
 V12_FORMAT = "chessds-v12-policy-v1"
@@ -184,6 +196,10 @@ class NetworkSet:
 
         self.data_dir = Path(data_dir)
         self.dir = self.data_dir / "networks"
+        # Preserve the existing "dsc315" feature names and model input order in both editions.
+        self.lite = lite_data(self.data_dir)
+        files = dict(FILES, dsc315=LITE_DSC_MODEL_ID + ".safetensors") if self.lite else FILES
+        digests = LITE_SHA256 if self.lite else SHA256
         self.device = torch.device(device)
         wanted = tuple(networks)
         unknown = (set(wanted) | set(devices or {})) - set(NETWORKS)
@@ -193,12 +209,12 @@ class NetworkSet:
         self.identity: dict[str, dict[str, Any]] = {}
         self._dsc = self._tuned = self._stock = self._v12 = None
         for name in wanted:
-            path = self.dir / FILES[name]
+            path = self.dir / files[name]
             if not path.is_file():
                 raise FileNotFoundError(f"{name}: {path} not found")
             got = file_sha256(path) if verify else None
-            if verify and got != SHA256[name]:
-                raise ValueError(f"{name}: {path} sha256 {got} is not the pinned {SHA256[name]}")
+            if verify and got != digests[name]:
+                raise ValueError(f"{name}: {path} sha256 {got} is not the pinned {digests[name]}")
             self.identity[name] = {"file": str(path), "sha256": got, "bytes": path.stat().st_size}
             getattr(self, f"_load_{name}")(path)
 
@@ -210,11 +226,13 @@ class NetworkSet:
 
         dev = self.devices["dsc315"]
         model, config = load_model(path, device=dev, verify=False)  # hash checked above
-        if config.get("model_id") != DSC_MODEL_ID or config.get("mode") != "history":
+        model_id = LITE_DSC_MODEL_ID if self.lite else DSC_MODEL_ID
+        if config.get("model_id") != model_id or config.get("mode") != "history":
             raise ValueError(f"{path} is {config.get('model_id')} ({config.get('mode')})")
         n = sum(p.numel() for p in model.parameters())
-        if n != PARAMETERS["dsc315"]:
-            raise ValueError(f"{path}: {n} parameters, expected {PARAMETERS['dsc315']}")
+        expected = 22_538_566 if self.lite else PARAMETERS["dsc315"]
+        if n != expected:
+            raise ValueError(f"{path}: {n} parameters, expected {expected}")
         self._dsc = DSC(model, config, dev)
         self.identity["dsc315"].update(model_id=config["model_id"], parameters=n)
 
@@ -243,6 +261,10 @@ class NetworkSet:
         n = sum(p.numel() for p in net.parameters())
         if n != PARAMETERS["stock_leela"]:
             raise ValueError(f"{path}: {n} parameters, expected {PARAMETERS['stock_leela']}")
+        if self.lite:
+            from .bt4.packed import lite_leela
+
+            net = lite_leela(net)
         self._stock = net
         self.identity["stock_leela"].update(parameters=n)
 
@@ -259,12 +281,14 @@ class NetworkSet:
 
     # ── the four forwards ───────────────────────────────────────────────────
 
-    def dsc315(self, game: Game, white_elo: float, black_elo: float) -> DSCOut:
-        """DSC-315M, the history model, classical over-the-board FIDE conditioning, as the
-        release tables were made (with the weights published as dsc-315m-v1)."""
+    def dsc315(
+        self, game: Game, white_elo: float, black_elo: float, game_speed: str = DSC_TIME_CONTROL
+    ) -> DSCOut:
+        """The edition's DSC model with OTB FIDE ratings. The release tables used classical games."""
         import torch
         from .dsc.predictor import PositionInput
 
+        check_game_speed(game_speed)
         dsc = self._need(self._dsc, "dsc315")
         board = game.board()
         legal = [m.uci() for m in board.legal_moves]
@@ -276,7 +300,7 @@ class NetworkSet:
             board,
             white_elo=float(white_elo),
             black_elo=float(black_elo),
-            time_control=DSC_TIME_CONTROL,
+            time_control=game_speed,
             rating_system=DSC_RATING_SYSTEM,
             venue=DSC_VENUE,
         ))

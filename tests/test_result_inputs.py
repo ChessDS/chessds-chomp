@@ -97,6 +97,18 @@ def test_start_position():
     assert r["draw_rate_by_ply"] == np.float32(0.2)
 
 
+@pytest.mark.parametrize("speed", ["classical", "rapid", "blitz"])
+def test_game_speed_context(speed):
+    x = RI.build_result_inputs(
+        Game(), {0: record(chess.Board())}, None, 2650, 2700, tables(), game_speed=speed
+    ).iloc[0]
+    for name in ("bullet", "classical", "rapid", "blitz"):
+        assert x[f"tc_{name}"] == float(name == speed)
+    assert x["is_online"] == 0
+    with pytest.raises(ValueError, match="game_speed"):
+        RI.build_result_inputs(Game(), {}, None, 2650, 2700, tables(), game_speed="unknown")
+
+
 def test_mate_correction_and_white_relative_values():
     b = RI.replay(Game(moves=("e2e4",)))
     s = {0: record(b[0]), 1: record(b[1], cp=500, mate=3, deep_cp=-80, pv="d7d5 e4d5", pvd="d7d5 e4d5")}
